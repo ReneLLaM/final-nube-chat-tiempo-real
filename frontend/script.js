@@ -58,9 +58,23 @@ document.addEventListener('DOMContentLoaded', () => {
             updateUIConnected();
         }
     }
+
+    setInterval(() => {
+        getFrontendInfo();
+        getBackendInfo();
+    }, 5000);
 });
 
 // ==================== INFORMACIÓN DE SERVIDORES ====================
+
+function getFrontendDisplayName(hostHeader) {
+    if (!hostHeader) {
+        return 'N/A';
+    }
+
+    const cleanHost = hostHeader.trim();
+    return `Frontend (${cleanHost})`;
+}
 
 async function getFrontendInfo() {
     try {
@@ -71,7 +85,7 @@ async function getFrontendInfo() {
 
         const hostHeader = response.headers.get('X-Frontend-Host');
         if (hostHeader) {
-            frontendHost = hostHeader;
+            frontendHost = getFrontendDisplayName(hostHeader);
         } else {
             frontendHost = 'Desconocido';
         }
@@ -227,7 +241,10 @@ async function createNewRoom() {
         }
 
         const newRoom = await response.json();
-        rooms.push(newRoom);
+
+        if (!rooms.some(room => room.id === newRoom.id)) {
+            rooms.push(newRoom);
+        }
         renderRooms();
         selectRoom(newRoom);
         showNotification(`Sala "${roomName}" creada exitosamente`, 'success');
@@ -490,6 +507,13 @@ function setupSocketListeners() {
             const roomName = room ? room.room_name : `Sala ${data.roomId}`;
 
             showNotification(`Nuevo mensaje en ${roomName}`, 'info');
+        }
+    });
+
+    socket.on('room_created', (newRoom) => {
+        if (!rooms.some(room => room.id === newRoom.id)) {
+            rooms.push(newRoom);
+            renderRooms();
         }
     });
 

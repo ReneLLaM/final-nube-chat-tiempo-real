@@ -152,7 +152,11 @@ app.post('/api/rooms', async (req, res) => {
       [room_name.trim(), description || 'Sala de chat']
     );
 
-    res.status(201).json(result.rows[0]);
+    const newRoom = result.rows[0];
+
+    io.emit('room_created', newRoom);
+
+    res.status(201).json(newRoom);
   } catch (err) {
     console.error('Error creating room:', err);
     res.status(500).json({ error: 'Error creating room' });
@@ -301,7 +305,6 @@ io.use((socket, next) => {
     next();
   });
 });
-
 // Eventos Socket.io
 io.on('connection', (socket) => {
   console.log(`🔌 Usuario conectado: ${socket.user.username} [Socket: ${socket.id.substring(0, 8)}] [Container: ${CONTAINER_ID}]`);
@@ -310,8 +313,17 @@ io.on('connection', (socket) => {
     const { roomId } = data;
     const username = socket.user.username;
     const userId = socket.user.id;
+    const previousRoomId = userRooms.get(socket.id);
 
     try {
+      if (previousRoomId && previousRoomId !== roomId) {
+        await pool.query(
+          'UPDATE active_connections SET disconnected_at = NOW() WHERE socket_id = $1 AND room_id = $2 AND disconnected_at IS NULL',
+          [socket.id, previousRoomId]
+        );
+        socket.leave(`room_${previousRoomId}`);
+      }
+
       await pool.query(
         'INSERT INTO active_connections (user_id, socket_id, room_id) VALUES ($1, $2, $3)',
         [userId, socket.id, roomId]
@@ -342,15 +354,16 @@ io.on('connection', (socket) => {
   });
 
   socket.on('send_message', async (data) => {
-    const { message, roomId } = data;
+    const { message } = data;
     const user = connectedUsers.get(socket.id);
 
-    if (!user) {
+    if (!user || !user.roomId) {
       socket.emit('error', { message: 'Usuario no identificado' });
       return;
     }
 
     try {
+      const roomId = user.roomId;
       const result = await pool.query(
         'INSERT INTO messages (room_id, user_id, message_text) VALUES ($1, $2, $3) RETURNING id, created_at',
         [roomId, user.userId, message]
@@ -374,13 +387,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('typing', (data) => {
-    const { roomId } = data;
     const user = connectedUsers.get(socket.id);
 
-    if (user) {
-      socket.to(`room_${roomId}`).emit('user_typing', {
+    if (user && user.roomId) {
+      socket.to(`room_${user.roomId}`).emit('user_typing', {
         username: user.username,
-        roomId: roomId
+        roomId: user.roomId
       });
     }
   });
