@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS messages (
     room_id INT REFERENCES chat_rooms(id) ON DELETE CASCADE,
     user_id INT REFERENCES users(id) ON DELETE CASCADE,
     message_text TEXT NOT NULL,
+    container_id VARCHAR(64),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

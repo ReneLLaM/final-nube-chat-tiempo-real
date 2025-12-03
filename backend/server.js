@@ -8,11 +8,60 @@ const cors = require('cors');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const fs = require('fs');
 require('dotenv').config();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'tu_secreto_super_seguro_para_desarrollo';
 const HOSTNAME = os.hostname();
 const CONTAINER_ID = HOSTNAME.substring(0, 12);
+
+let MEMORY_LIMIT_MB = null;
+
+const detectMemoryLimit = () => {
+  if (MEMORY_LIMIT_MB !== null) {
+    return MEMORY_LIMIT_MB;
+  }
+
+  try {
+    let limitBytes = null;
+
+    if (fs.existsSync('/sys/fs/cgroup/memory.max')) {
+      const raw = fs.readFileSync('/sys/fs/cgroup/memory.max', 'utf8').trim();
+      if (raw && raw !== 'max') {
+        limitBytes = parseInt(raw, 10);
+      }
+    } else if (fs.existsSync('/sys/fs/cgroup/memory/memory.limit_in_bytes')) {
+      const raw = fs.readFileSync('/sys/fs/cgroup/memory/memory.limit_in_bytes', 'utf8').trim();
+      if (raw) {
+        limitBytes = parseInt(raw, 10);
+      }
+    }
+
+    const totalSystem = os.totalmem();
+
+    if (!limitBytes || isNaN(limitBytes) || limitBytes <= 0 || limitBytes > totalSystem) {
+      MEMORY_LIMIT_MB = Math.floor(totalSystem / 1024 / 1024);
+    } else {
+      MEMORY_LIMIT_MB = Math.floor(limitBytes / 1024 / 1024);
+    }
+  } catch (err) {
+    MEMORY_LIMIT_MB = Math.floor(os.totalmem() / 1024 / 1024);
+  }
+
+  return MEMORY_LIMIT_MB;
+};
+
+const getMemoryStats = () => {
+  const rssMB = Math.floor(process.memoryUsage().rss / 1024 / 1024);
+  const limitMB = detectMemoryLimit();
+  const percent = limitMB > 0 ? Math.round((rssMB / limitMB) * 100) : 0;
+
+  return {
+    used: rssMB,
+    total: limitMB,
+    percent
+  };
+};
 
 const app = express();
 const server = http.createServer(app);
@@ -102,6 +151,14 @@ const connectDB = async () => {
   }
 };
 
+const ensureMigrations = async () => {
+  try {
+    await pool.query("ALTER TABLE IF EXISTS messages ADD COLUMN IF NOT EXISTS container_id VARCHAR(64)");
+  } catch (err) {
+    console.error('Error ensuring DB schema:', err);
+  }
+};
+
 // Variables globales
 const connectedUsers = new Map();
 const userRooms = new Map();
@@ -110,6 +167,7 @@ const userRooms = new Map();
 
 app.get('/api/health', (req, res) => {
   const clientIp = (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress;
+  const memory = getMemoryStats();
 
   res.json({ 
     status: 'OK',
@@ -118,10 +176,7 @@ app.get('/api/health', (req, res) => {
     pid: process.pid,
     uptime: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
-    memory: {
-      used: Math.floor(process.memoryUsage().heapUsed / 1024 / 1024),
-      total: Math.floor(process.memoryUsage().heapTotal / 1024 / 1024)
-    },
+    memory,
     connections: connectedUsers.size,
     client_ip: clientIp
   });
@@ -168,7 +223,7 @@ app.get('/api/messages/:roomId', async (req, res) => {
   try {
     const { roomId } = req.params;
     const result = await pool.query(
-      `SELECT m.id, m.message_text, m.created_at, u.username 
+      `SELECT m.id, m.message_text, m.created_at, m.container_id, u.username 
        FROM messages m 
        JOIN users u ON m.user_id = u.id 
        WHERE m.room_id = $1 
@@ -305,6 +360,7 @@ io.use((socket, next) => {
     next();
   });
 });
+
 // Eventos Socket.io
 io.on('connection', (socket) => {
   console.log(`🔌 Usuario conectado: ${socket.user.username} [Socket: ${socket.id.substring(0, 8)}] [Container: ${CONTAINER_ID}]`);
@@ -365,8 +421,8 @@ io.on('connection', (socket) => {
     try {
       const roomId = user.roomId;
       const result = await pool.query(
-        'INSERT INTO messages (room_id, user_id, message_text) VALUES ($1, $2, $3) RETURNING id, created_at',
-        [roomId, user.userId, message]
+        'INSERT INTO messages (room_id, user_id, message_text, container_id) VALUES ($1, $2, $3, $4) RETURNING id, created_at, container_id',
+        [roomId, user.userId, message, CONTAINER_ID]
       );
 
       const messageData = {
@@ -375,7 +431,7 @@ io.on('connection', (socket) => {
         message,
         timestamp: result.rows[0].created_at,
         roomId,
-        container: CONTAINER_ID
+        container: result.rows[0].container_id || CONTAINER_ID
       };
 
       io.to(`room_${roomId}`).emit('receive_message', messageData);
@@ -449,6 +505,7 @@ const PORT = process.env.PORT || 3000;
 const startServer = async () => {
   try {
     await connectDB();
+    await ensureMigrations();
     await setupRedisAdapter();
     
     server.listen(PORT, () => {

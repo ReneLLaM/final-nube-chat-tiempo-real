@@ -18,6 +18,7 @@ let backendInfo = {
   client_ip: 'N/A'
 };
 let frontendHost = 'N/A';
+let socketContainerId = null;
 
 // Elementos del DOM
 const usernameInput = document.getElementById('usernameInput');
@@ -58,11 +59,6 @@ document.addEventListener('DOMContentLoaded', () => {
             updateUIConnected();
         }
     }
-
-    setInterval(() => {
-        getFrontendInfo();
-        getBackendInfo();
-    }, 5000);
 });
 
 // ==================== INFORMACIÓN DE SERVIDORES ====================
@@ -134,14 +130,26 @@ function updateBackendDisplay() {
 
     const infoDiv = document.createElement('div');
     infoDiv.id = 'backendInfo';
+    const memUsed = backendInfo.memory?.used || 0;
+    const memTotal = backendInfo.memory?.total || 0;
+    const memPercent = backendInfo.memory?.percent != null
+        ? backendInfo.memory.percent
+        : (memTotal ? Math.round((memUsed / memTotal) * 100) : 0);
+
+    const displayContainerId = socketContainerId || backendInfo.container_id;
+
+    const hostnameLabel = backendInfo.hostname && backendInfo.hostname !== displayContainerId
+        ? `<div class="info-subvalue">${backendInfo.hostname}</div>`
+        : '';
+
     infoDiv.innerHTML = `
         <div class="info-title">⚡ SISTEMA DE BALANCEO DE CARGA ACTIVO ⚡</div>
         <div class="info-grid">
             <div class="info-item">
                 <div class="info-label">🖥️ Backend Container</div>
                 <div class="info-value">
-                    ${backendInfo.container_id}
-                    <div style="font-size: 11px; opacity: 0.7;">${backendInfo.hostname || ''}</div>
+                    ${displayContainerId}
+                    ${hostnameLabel}
                 </div>
             </div>
             <div class="info-item">
@@ -162,7 +170,7 @@ function updateBackendDisplay() {
             </div>
             <div class="info-item">
                 <div class="info-label">💾 Memoria Backend</div>
-                <div class="info-value">${backendInfo.memory?.used || 0}MB / ${backendInfo.memory?.total || 0}MB</div>
+                <div class="info-value">${memUsed}MB / ${memTotal}MB (${memPercent}%)</div>
             </div>
             <div class="info-item">
                 <div class="info-label">📊 Estado</div>
@@ -339,7 +347,8 @@ async function loadMessages() {
             `;
         } else {
             messages.forEach(msg => {
-                displayMessage(msg.username, msg.message_text, msg.created_at, false);
+                const isOwn = currentUser && msg.username === currentUser;
+                displayMessage(msg.username, msg.message_text, msg.created_at, !!isOwn, msg.container_id || null);
             });
         }
         
@@ -486,6 +495,10 @@ function setupSocketListeners() {
 
     socket.on('user_joined', (data) => {
         showNotification(data.message, 'info');
+        if (data.username === currentUser && data.container) {
+            socketContainerId = data.container;
+            updateBackendDisplay();
+        }
         displaySystemMessage(data.message, data.container);
     });
 
@@ -497,6 +510,12 @@ function setupSocketListeners() {
     socket.on('receive_message', (data) => {
         if (data.roomId === currentRoom) {
             const isOwn = data.username === currentUser;
+            if (isOwn && data.container) {
+                if (socketContainerId !== data.container) {
+                    socketContainerId = data.container;
+                    updateBackendDisplay();
+                }
+            }
             displayMessage(data.username, data.message, data.timestamp, isOwn, data.container);
         } else {
             const count = notifications.get(data.roomId) || 0;

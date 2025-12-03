@@ -28,6 +28,8 @@ body {
     background-color: var(--bg-light);
     color: var(--text-dark);
     line-height: 1.6;
+    margin: 0;
+    padding: 0;
 }
 
 /* ==================== BANNER DE INFORMACIÓN ==================== */
@@ -84,6 +86,14 @@ body {
     font-weight: 700;
     color: #fff;
     font-family: 'Courier New', monospace;
+    word-break: break-all;
+    white-space: normal;
+}
+
+.info-subvalue {
+    font-size: 11px;
+    opacity: 0.7;
+    margin-top: 2px;
 }
 
 .status-ok {
@@ -93,7 +103,8 @@ body {
 /* ==================== CONTAINER ==================== */
 .container {
     display: flex;
-    height: calc(100vh - 80px);
+    height: 100vh;
+    max-height: 100vh;
     background-color: var(--bg-white);
 }
 
@@ -104,7 +115,7 @@ body {
     border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow: hidden;
     box-shadow: var(--shadow-sm);
 }
 
@@ -113,6 +124,7 @@ body {
     border-bottom: 1px solid var(--border-color);
     background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
     color: white;
+    flex-shrink: 0;
 }
 
 .sidebar-header h1 {
@@ -130,6 +142,7 @@ body {
 .user-section {
     padding: 20px;
     border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
 }
 
 .username-input {
@@ -194,7 +207,20 @@ body {
 
 .rooms-section {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.users-section {
+    min-height: 120px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.info-section {
+    flex-shrink: 0;
 }
 
 .rooms-section h3,
@@ -221,6 +247,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
 }
 
 .create-room-btn:hover {
@@ -249,6 +276,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
 }
 
 .room-item:hover,
@@ -327,6 +355,8 @@ body {
     display: flex;
     flex-direction: column;
     background-color: var(--bg-white);
+    min-width: 0;
+    overflow: hidden;
 }
 
 .chat-header {
@@ -336,6 +366,7 @@ body {
     justify-content: space-between;
     align-items: center;
     background-color: var(--bg-light);
+    flex-shrink: 0;
 }
 
 .header-content h2 {
@@ -362,12 +393,16 @@ body {
 
 .messages-container {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 12px;
     background-color: var(--bg-white);
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-color) var(--bg-lighter);
 }
 
 .welcome-message {
@@ -408,6 +443,7 @@ body {
         opacity: 0;
         transform: translateY(10px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -511,10 +547,14 @@ body {
 }
 
 @keyframes typing {
-    0%, 60%, 100% {
+
+    0%,
+    60%,
+    100% {
         opacity: 0.5;
         transform: translateY(0);
     }
+
     30% {
         opacity: 1;
         transform: translateY(-10px);
@@ -534,6 +574,7 @@ body {
     display: flex;
     gap: 12px;
     background-color: var(--bg-light);
+    flex-shrink: 0;
 }
 
 .message-input {
@@ -622,19 +663,42 @@ body {
 /* ==================== SCROLLBAR ==================== */
 ::-webkit-scrollbar {
     width: 8px;
+    height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-    background: transparent;
+    background: rgba(0, 0, 0, 0.05);
+    border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
     background: var(--border-color);
     border-radius: 4px;
+    transition: background 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-light);
+}
+
+/* Scrollbar específico para messages-container */
+.messages-container::-webkit-scrollbar {
+    width: 10px;
+}
+
+.messages-container::-webkit-scrollbar-track {
+    background: var(--bg-lighter);
+    border-radius: 5px;
+    margin: 8px 0;
+}
+
+.messages-container::-webkit-scrollbar-thumb {
+    background: var(--primary-color);
+    border-radius: 5px;
+}
+
+.messages-container::-webkit-scrollbar-thumb:hover {
+    background: var(--secondary-color);
 }
 
 /* ==================== RESPONSIVE ==================== */
@@ -642,123 +706,172 @@ body {
     #backendInfo {
         padding: 12px 16px;
     }
-    
+
     .info-title {
         font-size: 14px;
         margin-bottom: 12px;
     }
-    
+
     .info-grid {
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
         gap: 12px;
     }
-    
+
     .info-item {
         padding: 10px;
     }
-    
+
     .info-label {
         font-size: 11px;
     }
-    
+
     .info-value {
         font-size: 13px;
     }
 }
 
 @media (max-width: 768px) {
+    body {
+        overflow: auto;
+    }
+
     .container {
         flex-direction: column;
-        height: calc(100vh - 60px);
+        height: auto;
+        max-height: none;
+        min-height: calc(100vh - 140px);
     }
 
     #backendInfo {
         padding: 10px 12px;
     }
-    
+
     .info-title {
         font-size: 12px;
         margin-bottom: 8px;
     }
-    
+
     .info-grid {
         grid-template-columns: repeat(2, 1fr);
         gap: 8px;
     }
-    
+
     .info-item {
         padding: 8px;
     }
-    
+
     .info-label {
         font-size: 10px;
+        margin-bottom: 4px;
     }
-    
+
     .info-value {
-        font-size: 12px;
+        font-size: 11px;
     }
 
     .sidebar {
         width: 100%;
-        max-height: 40vh;
+        max-height: 60vh;
         border-right: none;
         border-bottom: 1px solid var(--border-color);
-    }
-
-    .chat-container {
-        max-height: 60vh;
-    }
-
-    .message-bubble {
-        max-width: 85%;
+        overflow-y: auto;
     }
 
     .sidebar-header {
         padding: 16px;
     }
 
+    .sidebar-header h1 {
+        font-size: 24px;
+    }
+
+    .user-section {
+        padding: 16px;
+    }
+
+    .rooms-section {
+        min-height: 150px;
+        max-height: 250px;
+    }
+
+    .users-section {
+        min-height: 100px;
+        max-height: 150px;
+        padding: 16px;
+    }
+
+    .info-section {
+        padding: 16px;
+    }
+
+    .chat-container {
+        flex: 1;
+        min-height: 40vh;
+    }
+
     .chat-header {
         padding: 16px;
     }
 
+    .chat-header h2 {
+        font-size: 18px;
+    }
+
     .messages-container {
         padding: 16px;
+        min-height: 200px;
+        max-height: 35vh;
+        overflow-y: auto !important;
+        overflow-x: hidden;
+    }
+
+    .message-bubble {
+        max-width: 85%;
     }
 
     .chat-input-area {
         padding: 16px;
     }
-    
+
     .notification {
         top: 70px;
         right: 10px;
         left: 10px;
         max-width: calc(100% - 20px);
     }
+
+    .send-btn span {
+        display: none;
+    }
+
+    .send-btn::after {
+        content: '📨';
+    }
 }
 
 @media (max-width: 480px) {
-    .sidebar {
-        max-height: 35vh;
-    }
-
-    .chat-container {
-        max-height: 65vh;
-    }
-
     .message-bubble {
         max-width: 90%;
     }
 
     .sidebar-header h1 {
-        font-size: 24px;
+        font-size: 22px;
     }
 
     .chat-header h2 {
-        font-size: 18px;
+        font-size: 16px;
     }
-    
+
     .info-grid {
         grid-template-columns: 1fr;
+    }
+
+    .info-value {
+        font-size: 10px;
+    }
+
+    .rooms-section {
+        min-height: 120px;
+        max-height: 200px;
     }
 }
